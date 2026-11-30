@@ -17,6 +17,16 @@
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
         body { background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
 
+        body.force-landscape {
+            position: fixed;
+            top: 0;
+            left: 100vw;
+            width: 100vh;
+            height: 100vw;
+            transform: rotate(90deg);
+            transform-origin: top left;
+        }
+
         header {
             height: 56px; background: var(--panel); border-bottom: 1px solid var(--border);
             display: flex; align-items: center; justify-content: space-between; padding: 0 16px;
@@ -54,7 +64,6 @@
         .msg.assistant { align-self: flex-start; background: var(--panel); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
         .msg-text { white-space: pre-wrap; }
 
-        /* Блоки кода */
         .code-card {
             margin: 10px 0; background: #0a0c12; border: 1px solid #2d354d;
             border-radius: 10px; overflow: hidden;
@@ -85,7 +94,6 @@
             padding: 10px 14px; border-radius: 10px; font-size: 14px; outline: none;
         }
 
-        /* Полноэкранный запрос и авторизация */
         .overlay {
             position: fixed; inset: 0; background: rgba(10, 12, 18, 0.95);
             display: flex; align-items: center; justify-content: center; z-index: 200; padding: 20px;
@@ -139,7 +147,6 @@
     </main>
 </div>
 
-<!-- Окно запроса полноэкранного режима -->
 <div class="overlay" id="fsOverlay">
     <button class="fs-close" onclick="dismissFullscreenPrompt()" title="Отказаться">✕</button>
     <div class="modal-box">
@@ -150,7 +157,6 @@
     </div>
 </div>
 
-<!-- Окно авторизации / регистрации -->
 <div class="overlay hidden" id="authModal" style="z-index: 150;">
     <div class="modal-box">
         <img src="logo.png" alt="StardL GPT" onerror="this.style.display='none'">
@@ -166,13 +172,21 @@
     </div>
 </div>
 <script>
-    // Замените на https://sslip.io после настройки SSL, если открываете через GitHub Pages
     const API_URL = 'http://103.82.102.226:3830';
 
     let token = localStorage.getItem('stardl_token') || '';
     let chats = [];
     let currentChatId = null;
     let fsDismissed = false;
+
+    function updateOrientation() {
+        const isPortrait = window.innerHeight > window.innerWidth;
+        if (!fsDismissed && isPortrait) {
+            document.body.classList.add('force-landscape');
+        } else {
+            document.body.classList.remove('force-landscape');
+        }
+    }
 
     async function enterFullLandscape() {
         fsDismissed = false;
@@ -185,14 +199,17 @@
                 await screen.orientation.lock('landscape').catch(() => {});
             }
         } catch (e) {}
+        updateOrientation();
         document.getElementById('fsOverlay').classList.add('hidden');
     }
 
     function dismissFullscreenPrompt() {
         fsDismissed = true;
+        document.body.classList.remove('force-landscape');
         document.getElementById('fsOverlay').classList.add('hidden');
     }
 
+    window.addEventListener('resize', updateOrientation);
     document.addEventListener('fullscreenchange', () => {
         const isFull = Boolean(document.fullscreenElement);
         if (!isFull && !fsDismissed) {
@@ -200,6 +217,7 @@
         } else if (isFull) {
             document.getElementById('fsOverlay').classList.add('hidden');
         }
+        updateOrientation();
     });
 
     async function auth(type) {
@@ -224,7 +242,7 @@
             document.getElementById('authModal').classList.add('hidden');
             init();
         } catch (e) {
-            errEl.textContent = 'Нет связи с сервером (проверьте HTTPS/порт)';
+            errEl.textContent = 'Нет связи с сервером';
         }
     }
 
@@ -299,7 +317,6 @@
         const actions = document.createElement('div');
         actions.className = 'code-actions';
 
-        // SVG: Копировать
         const copyBtn = document.createElement('button');
         copyBtn.type = 'button';
         copyBtn.className = 'code-btn';
@@ -311,14 +328,12 @@
             setTimeout(() => copyBtn.querySelector('span').textContent = 'Копировать', 1500);
         };
 
-        // SVG: Свернуть
         const foldBtn = document.createElement('button');
         foldBtn.type = 'button';
         foldBtn.className = 'code-btn';
         foldBtn.title = 'Свернуть';
         foldBtn.innerHTML = `<svg viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>`;
 
-        // SVG: Сохранить как файл
         const saveBtn = document.createElement('button');
         saveBtn.type = 'button';
         saveBtn.className = 'code-btn';
