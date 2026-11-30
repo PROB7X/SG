@@ -9,7 +9,6 @@ const PORT = 3830;
 const DB_FILE = './db.json';
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
-// Разрешаем запросы с любых доменов (включая GitHub Pages)
 app.use(cors({ origin: '*' }));
 app.use(express.json());
 app.use(express.static(__dirname));
@@ -44,11 +43,17 @@ function hashPass(pass) {
 }
 
 function authMiddleware(req, res, next) {
-    const { login, token } = req.body.login ? req.body : req.query;
-    const user = db.users[login];
-    if (!user || user.token !== token) {
-        return res.status(401).json({ error: 'Требуется авторизация' });
+    const token = req.headers['x-token'] || req.body?.token || req.query?.token;
+    if (!token) {
+        return res.status(401).json({ error: 'Токен не передан' });
     }
+
+    const entry = Object.entries(db.users).find(([, u]) => u.token === token);
+    if (!entry) {
+        return res.status(401).json({ error: 'Недействительный токен' });
+    }
+
+    const [login, user] = entry;
     user.lastSeen = Date.now();
     if (!user.chats) user.chats = [];
 
@@ -57,49 +62,57 @@ function authMiddleware(req, res, next) {
         user.limits = { date: today, chat: 0 };
     }
     saveDB();
+    req.userLogin = login;
     req.user = user;
     next();
 }
 
+// Мгновенная регистрация со входом по токену
 app.post('/api/register', (req, res) => {
     const { login, password } = req.body;
-    if (!login || !password || login.length < 3 || password.length < 4) {
+    if (!login || !password || login.trim().length < 3 || password.trim().length < 4) {
         return res.status(400).json({ error: 'Логин от 3 символов, пароль от 4.' });
     }
-    if (db.users[login]) return res.status(400).json({ error: 'Логин уже занят.' });
+    const cleanLogin = login.trim();
+    if (db.users[cleanLogin]) {
+        return res.status(400).json({ error: 'Этот логин уже занят.' });
+    }
 
     const token = crypto.randomBytes(24).toString('hex');
     const today = new Date().toISOString().split('T').at(0);
-    db.users[login] = {
-        password: hashPass(password),
+    db.users[cleanLogin] = {
+        password: hashPass(password.trim()),
         token,
         lastSeen: Date.now(),
         limits: { date: today, chat: 0 },
         chats: []
     };
     saveDB();
-    res.json({ login, token });
+    res.json({ login: cleanLogin, token });
 });
 
+// Вход с выдачей токена
 app.post('/api/login', (req, res) => {
     const { login, password } = req.body;
-    const user = db.users[login];
-    if (!user || user.password !== hashPass(password)) {
+    const cleanLogin = (login || '').trim();
+    const user = db.users[cleanLogin];
+    if (!user || user.password !== hashPass((password || '').trim())) {
         return res.status(400).json({ error: 'Неверный логин или пароль.' });
     }
     user.lastSeen = Date.now();
+    if (!user.token) user.token = crypto.randomBytes(24).toString('hex');
     saveDB();
-    res.json({ login, token: user.token });
+    res.json({ login: cleanLogin, token: user.token });
 });
 
 app.get('/api/state', authMiddleware, (req, res) => {
     res.json({
+        login: req.userLogin,
         remaining: MAX_CHAT_LIMIT - req.user.limits.chat,
         chats: req.user.chats
     });
 });
 
-// Чат
 app.post('/api/chat', authMiddleware, async (req, res) => {
     const { message, chatId } = req.body;
     if (!message || !message.trim()) {
