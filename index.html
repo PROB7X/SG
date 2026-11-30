@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StardL GPT</title>
+    <style>
+        :root {
+            --bg: #0d0f17;
+            --panel: #151926;
+            --border: #252b3d;
+            --text: #eef1f8;
+            --muted: #8b95b0;
+            --accent: linear-gradient(135deg, #38bdf8, #818cf8);
+            --accent-solid: #6366f1;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+        body { background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+        /* Шапка */
+        header {
+            height: 60px; background: var(--panel); border-bottom: 1px solid var(--border);
+            display: flex; align-items: center; justify-content: space-between; padding: 0 20px;
+        }
+        .brand { display: flex; align-items: center; gap: 12px; font-weight: 700; font-size: 18px; }
+        .brand img { width: 34px; height: 34px; object-fit: contain; }
+        .header-actions { display: flex; align-items: center; gap: 12px; }
+        .badge { background: rgba(99, 102, 241, 0.15); color: #a5b4fc; padding: 6px 12px; border-radius: 8px; font-size: 13px; border: 1px solid rgba(99, 102, 241, 0.3); }
+
+        button {
+            background: #1f2538; color: var(--text); border: 1px solid var(--border);
+            padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 14px; transition: 0.2s;
+        }
+        button:hover { background: #2a324b; }
+        button.primary { background: var(--accent); border: none; color: #fff; font-weight: 600; }
+        button.primary:hover { opacity: 0.9; }
+
+        /* Основной экран */
+        .app { display: flex; flex: 1; overflow: hidden; }
+        aside {
+            width: 260px; background: var(--panel); border-right: 1px solid var(--border);
+            display: flex; flex-direction: column; padding: 14px; gap: 10px;
+        }
+        .chat-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+        .chat-item {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px 12px; border-radius: 8px; cursor: pointer; font-size: 14px; color: var(--muted);
+        }
+        .chat-item:hover, .chat-item.active { background: #1f2538; color: var(--text); }
+        .del-btn { background: none; border: none; color: #ef4444; padding: 2px 6px; font-size: 12px; }
+
+        main { flex: 1; display: flex; flex-direction: column; position: relative; }
+        .messages { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+        .msg { max-width: 78%; padding: 12px 16px; border-radius: 14px; line-height: 1.5; font-size: 15px; white-space: pre-wrap; }
+        .msg.user { align-self: flex-end; background: var(--accent-solid); color: #fff; border-bottom-right-radius: 4px; }
+        .msg.assistant { align-self: flex-start; background: var(--panel); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+
+        .input-bar {
+            padding: 16px 24px; background: var(--panel); border-top: 1px solid var(--border);
+            display: flex; gap: 12px;
+        }
+        .input-bar input {
+            flex: 1; background: var(--bg); border: 1px solid var(--border); color: var(--text);
+            padding: 12px 16px; border-radius: 10px; font-size: 15px; outline: none;
+        }
+        .input-bar input:focus { border-color: #818cf8; }
+
+        /* Окно авторизации */
+        .auth-overlay {
+            position: fixed; inset: 0; background: rgba(13, 15, 23, 0.92);
+            display: flex; align-items: center; justify-content: center; z-index: 100;
+        }
+        .auth-box {
+            background: var(--panel); border: 1px solid var(--border); padding: 28px;
+            border-radius: 16px; width: 360px; display: flex; flex-direction: column; gap: 14px; text-align: center;
+        }
+        .auth-box img { width: 56px; height: 56px; margin: 0 auto; }
+        .auth-box input {
+            background: var(--bg); border: 1px solid var(--border); color: var(--text);
+            padding: 10px 14px; border-radius: 8px; font-size: 14px;
+        }
+        .auth-note { font-size: 12px; color: var(--muted); }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<header>
+    <div class="brand">
+        <img src="logo.png" alt="StardL GPT">
+        <span>StardL GPT</span>
+    </div>
+    <div class="header-actions">
+        <span class="badge" id="limitBadge">Чат: 35</span>
+        <button id="fullscreenBtn" onclick="toggleFullscreen()">На весь экран</button>
+        <button onclick="logout()">Выйти</button>
+    </div>
+</header>
+
+<div class="app">
+    <aside>
+        <button class="primary" onclick="newChat()">+ Новый чат</button>
+        <div class="chat-list" id="chatList"></div>
+    </aside>
+
+    <main>
+        <div class="messages" id="messages">
+            <div class="msg assistant">Привет! Я <b>StardL GPT</b>. Чем помочь?</div>
+        </div>
+        <form class="input-bar" onsubmit="sendMessage(event)">
+            <input type="text" id="msgInput" placeholder="Напишите сообщение..." autocomplete="off">
+            <button type="submit" class="primary" id="sendBtn">Отправить</button>
+        </form>
+    </main>
+</div>
+
+<!-- Авторизация -->
+<div class="auth-overlay" id="authModal">
+    <div class="auth-box">
+        <img src="logo.png" alt="StardL GPT">
+        <h2>StardL GPT</h2>
+        <p class="auth-note">Аккаунт и история удаляются с сервера через 30 дней без захода.</p>
+        <input type="text" id="loginInput" placeholder="Логин (от 3 символов)">
+        <input type="password" id="passInput" placeholder="Пароль (от 4 символов)">
+        <div style="display: flex; gap: 10px;">
+            <button class="primary" style="flex:1" onclick="auth('login')">Войти</button>
+            <button style="flex:1" onclick="auth('register')">Регистрация</button>
+        </div>
+        <p id="authError" style="color:#ef4444; font-size:13px;"></p>
+    </div>
+</div>
+
+<script>
+    let authData = JSON.parse(localStorage.getItem('stardl_auth') || 'null');
+    let chats = [];
+    let currentChatId = null;
+
+    function toggleFullscreen() {
+        if (!document.fullscreenElement) {
+            document.documentElement.requestFullscreen().catch(() => {});
+        } else {
+            document.exitFullscreen().catch(() => {});
+        }
+    }
+
+    document.addEventListener('fullscreenchange', () => {
+        document.getElementById('fullscreenBtn').textContent =
+            document.fullscreenElement ? 'Выйти из полного экрана' : 'На весь экран';
+    });
+
+    async function auth(type) {
+        const login = document.getElementById('loginInput').value.trim();
+        const password = document.getElementById('passInput').value.trim();
+        const errEl = document.getElementById('authError');
+        errEl.textContent = '';
+
+        const res = await fetch(`/api/${type}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ login, password })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+            errEl.textContent = data.error || 'Ошибка';
+            return;
+        }
+        authData = data;
+        localStorage.setItem('stardl_auth', JSON.stringify(authData));
+        init();
+    }
+
+    function logout() {
+        localStorage.removeItem('stardl_auth');
+        authData = null;
+        location.reload();
+    }
+
+    async function init() {
+        if (!authData) {
+            document.getElementById('authModal').classList.remove('hidden');
+            return;
+        }
+        const res = await fetch(`/api/state?login=${encodeURIComponent(authData.login)}&token=${authData.token}`);
+        if (!res.ok) return logout();
+
+        const state = await res.json();
+        document.getElementById('authModal').classList.add('hidden');
+        document.getElementById('limitBadge').textContent = `Чат: ${state.remaining}`;
+        chats = state.chats || [];
+        renderChatList();
+    }
+    function renderChatList() {
+        const list = document.getElementById('chatList');
+        list.innerHTML = '';
+        chats.forEach(c => {
+            const div = document.createElement('div');
+            div.className = 'chat-item' + (c.id === currentChatId ? ' active' : '');
+            div.innerHTML = `
+                <span style="overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${c.title}</span>
+                <button class="del-btn" onclick="deleteChat(event, '${c.id}')">✕</button>
+            `;
+            div.onclick = () => selectChat(c.id);
+            list.appendChild(div);
+        });
+    }
+
+    function selectChat(id) {
+        currentChatId = id;
+        const chat = chats.find(c => c.id === id);
+        const box = document.getElementById('messages');
+        box.innerHTML = '';
+        if (chat) {
+            chat.messages.forEach(m => appendMessage(m.role, m.content));
+        }
+        renderChatList();
+    }
+
+    function newChat() {
+        currentChatId = null;
+        document.getElementById('messages').innerHTML =
+            '<div class="msg assistant">Привет! Я <b>StardL GPT</b>. Чем помочь?</div>';
+        renderChatList();
+    }
+
+    function appendMessage(role, text) {
+        const box = document.getElementById('messages');
+        const div = document.createElement('div');
+        div.className = `msg ${role}`;
+        div.textContent = text;
+        box.appendChild(div);
+        box.scrollTop = box.scrollHeight;
+    }
+
+    async function sendMessage(e) {
+        e.preventDefault();
+        const input = document.getElementById('msgInput');
+        const btn = document.getElementById('sendBtn');
+        const message = input.value.trim();
+        if (!message) return;
+
+        input.value = '';
+        btn.disabled = true;
+        appendMessage('user', message);
+
+        try {
+            const res = await fetch('/api/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    login: authData.login,
+                    token: authData.token,
+                    message,
+                    chatId: currentChatId
+                })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Ошибка ответа');
+
+            currentChatId = data.chatId;
+            chats = data.chats;
+            document.getElementById('limitBadge').textContent = `Чат: ${data.remaining}`;
+            appendMessage('assistant', data.reply);
+            renderChatList();
+        } catch (err) {
+            appendMessage('assistant', 'Ошибка: ' + err.message);
+        } finally {
+            btn.disabled = false;
+            input.focus();
+        }
+    }
+
+    async function deleteChat(e, chatId) {
+        e.stopPropagation();
+        const res = await fetch('/api/chat/delete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ login: authData.login, token: authData.token, chatId })
+        });
+        const data = await res.json();
+        chats = data.chats || [];
+        if (currentChatId === chatId) newChat();
+        else renderChatList();
+    }
+
+    init();
+</script>
+</body>
+</html>
