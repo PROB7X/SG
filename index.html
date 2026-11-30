@@ -17,16 +17,6 @@
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
         body { background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
 
-        body.force-landscape {
-            position: fixed;
-            top: 0;
-            left: 100vw;
-            width: 100vh;
-            height: 100vw;
-            transform: rotate(90deg);
-            transform-origin: top left;
-        }
-
         header {
             height: 56px; background: var(--panel); border-bottom: 1px solid var(--border);
             display: flex; align-items: center; justify-content: space-between; padding: 0 16px;
@@ -46,7 +36,7 @@
 
         .app { display: flex; flex: 1; overflow: hidden; }
         aside {
-            width: 230px; background: var(--panel); border-right: 1px solid var(--border);
+            width: 220px; background: var(--panel); border-right: 1px solid var(--border);
             display: flex; flex-direction: column; padding: 12px; gap: 8px;
         }
         .chat-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 5px; }
@@ -125,7 +115,7 @@
     </div>
     <div class="header-actions">
         <span class="badge" id="limitBadge">Чат: 35</span>
-        <button onclick="enterFullLandscape()">На весь экран</button>
+        <button onclick="enterFullscreen()">На весь экран</button>
         <button onclick="logout()">Выйти</button>
     </div>
 </header>
@@ -152,8 +142,8 @@
     <div class="modal-box">
         <img src="logo.png" alt="StardL GPT" onerror="this.style.display='none'">
         <h2>StardL GPT</h2>
-        <p class="note">Разверните приложение на весь экран в горизонтальном режиме для удобной работы.</p>
-        <button class="primary" style="padding: 12px; font-size: 15px;" onclick="enterFullLandscape()">На весь экран</button>
+        <p class="note">Разверните приложение на весь экран для удобной работы.</p>
+        <button class="primary" style="padding: 12px; font-size: 15px;" onclick="enterFullscreen()">На весь экран</button>
     </div>
 </div>
 
@@ -179,37 +169,21 @@
     let currentChatId = null;
     let fsDismissed = false;
 
-    function updateOrientation() {
-        const isPortrait = window.innerHeight > window.innerWidth;
-        if (!fsDismissed && isPortrait) {
-            document.body.classList.add('force-landscape');
-        } else {
-            document.body.classList.remove('force-landscape');
-        }
-    }
-
-    async function enterFullLandscape() {
+    async function enterFullscreen() {
         fsDismissed = false;
         try {
             const el = document.documentElement;
             if (el.requestFullscreen) await el.requestFullscreen();
             else if (el.webkitRequestFullscreen) await el.webkitRequestFullscreen();
-
-            if (screen.orientation && screen.orientation.lock) {
-                await screen.orientation.lock('landscape').catch(() => {});
-            }
         } catch (e) {}
-        updateOrientation();
         document.getElementById('fsOverlay').classList.add('hidden');
     }
 
     function dismissFullscreenPrompt() {
         fsDismissed = true;
-        document.body.classList.remove('force-landscape');
         document.getElementById('fsOverlay').classList.add('hidden');
     }
 
-    window.addEventListener('resize', updateOrientation);
     document.addEventListener('fullscreenchange', () => {
         const isFull = Boolean(document.fullscreenElement);
         if (!isFull && !fsDismissed) {
@@ -217,7 +191,6 @@
         } else if (isFull) {
             document.getElementById('fsOverlay').classList.add('hidden');
         }
-        updateOrientation();
     });
 
     async function auth(type) {
@@ -373,25 +346,28 @@
         if (role === 'user') {
             div.textContent = text;
         } else {
-            const regex = /```([a-zA-Z0-9_-]*)\n([\s\(\S\)]*?)```/g;
-            let lastIndex = 0;
-            let match;
-            while ((match = regex.exec(text)) !== null) {
-                if (match.index > lastIndex) {
-                    const p = document.createElement('div');
-                    p.className = 'msg-text';
-                    p.textContent = text.slice(lastIndex, match.index).trim();
-                    if (p.textContent) div.appendChild(p);
+            const backticks = String.fromCharCode(96, 96, 96);
+            const parts = text.split(backticks);
+            parts.forEach((part, index) => {
+                if (index % 2 === 0) {
+                    const cleanText = part.trim();
+                    if (cleanText) {
+                        const p = document.createElement('div');
+                        p.className = 'msg-text';
+                        p.textContent = cleanText;
+                        div.appendChild(p);
+                    }
+                } else {
+                    const firstNewline = part.indexOf('\n');
+                    let lang = 'text';
+                    let code = part;
+                    if (firstNewline !== -1) {
+                        lang = part.slice(0, firstNewline).trim() || 'text';
+                        code = part.slice(firstNewline + 1);
+                    }
+                    div.appendChild(createCodeBlock(lang, code.replace(/\n$/, '')));
                 }
-                div.appendChild(createCodeBlock(match, match.replace(/\n$/, '')));
-                lastIndex = regex.lastIndex;
-            }
-            if (lastIndex < text.length) {
-                const p = document.createElement('div');
-                p.className = 'msg-text';
-                p.textContent = text.slice(lastIndex).trim();
-                if (p.textContent) div.appendChild(p);
-            }
+            });
         }
 
         box.appendChild(div);
