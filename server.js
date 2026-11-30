@@ -5,11 +5,12 @@ const crypto = require('crypto');
 const fetch = require('node-fetch');
 
 const app = express();
-const PORT = 7777;
+const PORT = 3830;
 const DB_FILE = './db.json';
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
-app.use(cors());
+// Разрешаем запросы с любых доменов (включая GitHub Pages)
+app.use(cors({ origin: '*' }));
 app.use(express.json());
 app.use(express.static(__dirname));
 
@@ -127,9 +128,9 @@ app.post('/api/chat', authMiddleware, async (req, res) => {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${API_KEY}`, 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                model: secret.chat_model,
+                model: secret.chat_model || 'anthropic/claude-fable-5.2',
                 messages: [
-                    { role: 'system', content: secret.system_prompt },
+                    { role: 'system', content: secret.system_prompt || 'Ты — StardL GPT.' },
                     ...chat.messages.slice(-10)
                 ]
             })
